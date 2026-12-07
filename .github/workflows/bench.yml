@@ -25,7 +25,7 @@ on:
   workflow_dispatch:
     inputs:
       arrowspace_ref:
-        description: "arrowspace-rs git ref for the twonn job (branch, tag, or SHA)"
+        description: "arrowspace-rs git ref for the twonn and v031 jobs (branch, tag, or SHA)"
         required: false
         default: "main"
       refresh_iai_baseline:
@@ -35,6 +35,11 @@ on:
         type: boolean
       cve_heavy:
         description: "Run the >100s/iter cve cases (build, build_spectral_laplacian, taumode_lambdas_parallel) on pinned legs too"
+        required: false
+        default: false
+        type: boolean
+      v031_heavy:
+        description: "Add the 300000x384 CVE-mimic cell to the v031 multiweight bench (V031_HEAVY=1)"
         required: false
         default: false
         type: boolean
@@ -466,6 +471,65 @@ jobs:
         with:
           name: twonn-bencher
           path: bench-output/twonn-pass*.json
+
+  # v0.31 release gates for the unreleased APIs (arrowspace-rs #196 append
+  # throughput, #198 fused multi-weight speedup). Manual dispatch only, same
+  # ref-swap pattern as `twonn`: the benches cannot compile against crates.io
+  # pins, so they stay out of the version matrix until 0.31 is published.
+  # Point arrowspace_ref at the v0.31 release branch or the merged SHA.
+  v031:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    env:
+      V031_HEAVY: ${{ inputs.v031_heavy && '1' || '0' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Checkout arrowspace-rs at ${{ inputs.arrowspace_ref }}
+        uses: actions/checkout@v4
+        with:
+          repository: tuned-org-uk/arrowspace-rs
+          ref: ${{ inputs.arrowspace_ref }}
+          path: arrowspace-rs
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache .cargo and target
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo
+            ./target
+          key: bench-v031-${{ inputs.arrowspace_ref }}-${{ hashFiles('**/Cargo.toml') }}
+          restore-keys: bench-v031-
+
+      - name: Point arrowspace dep at the checkout
+        run: |
+          sed -i 's|^arrowspace = ">=0.28"$|arrowspace = { path = "arrowspace-rs", features = ["append"] }|' Cargo.toml
+          grep -n '^arrowspace' Cargo.toml
+
+      - name: Build v031 benches (no-run)
+        run: cargo bench --no-run --features local-arrowspace --bench append --bench multiweight
+
+      - name: Run append throughput bench
+        run: |
+          set -o pipefail
+          mkdir -p bench-output
+          cargo bench --features local-arrowspace --bench append -- --output-format bencher | tee bench-output/v031-append.json
+
+      - name: Run multi-weight speedup bench
+        run: |
+          set -o pipefail
+          cargo bench --features local-arrowspace --bench multiweight -- --output-format bencher | tee bench-output/v031-multiweight.json
+
+      - name: Upload v031 artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: v031-bencher
+          path: bench-output/v031-*.json
 
   # Render the cross-version comparison page once every leg finished:
   # one row per benchmark, one column per arrowspace version, wall-clock

@@ -43,6 +43,27 @@ iai-callgrind = "0.14"
 name = "build"
 harness = false
 
+# v0.31 gate benches (arrowspace-rs #196 append, #198 multi-weight). The APIs
+# are unreleased: these targets compile only against a path-swap checkout that
+# also carries the arrowspace `append` feature, mirroring the twonn
+# manual-dispatch pattern. The marker stays feature-pure (`[]`) because cargo
+# validates forwarded dep features at resolution time: writing
+# `arrowspace/append` here would break every crates.io-pinned leg (the pin has
+# no `append` yet). The v031 CI job seds the dep line to
+# `{ path = "arrowspace-rs", features = ["append"] }` instead.
+[features]
+local-arrowspace = []
+
+[[bench]]
+name = "append"
+harness = false
+required-features = ["local-arrowspace"]
+
+[[bench]]
+name = "multiweight"
+harness = false
+required-features = ["local-arrowspace"]
+
 [[bench]]
 name = "search"
 harness = false
