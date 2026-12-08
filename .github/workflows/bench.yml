@@ -444,16 +444,15 @@ jobs:
           key: bench-twonn-${{ inputs.arrowspace_ref }}-${{ hashFiles('**/Cargo.toml') }}
           restore-keys: bench-twonn-
 
-      # Same swap the README documents for local dev, pointing at the CI
       # checkout instead of a sibling clone. arrowspace-rs moved to
-      # smartcore 0.7 in #208 (main since a3fac17): the ref-swap leg must
-      # follow the checkout's version or twonn's DenseMatrix crosses the
-      # 0.6/0.7 crate boundary (E0308). Dispatches against refs older than
-      # #208 will mismatch; that path is unsupported.
+      # smartcore 0.7 in #208 and to 0.8 in the v0.31 line: the ref-swap leg
+      # must follow the checkout's version or twonn's DenseMatrix crosses
+      # the crate boundary (E0308). Pin matches arrowspace refs from v0.31
+      # onward; older refs need the sed target adjusted.
       - name: Point arrowspace dep at the checkout
         run: |
           sed -i 's|^arrowspace = ">=0.28"$|arrowspace = { path = "arrowspace-rs" }|' Cargo.toml
-          sed -i 's|^smartcore = "0.6.15"$|smartcore = "0.7"|' Cargo.toml
+          sed -i 's|^smartcore = "0.6.15"$|smartcore = "0.8"|' Cargo.toml
           grep -n '^arrowspace\|^smartcore' Cargo.toml
 
       - name: Build twonn bench (no-run)
