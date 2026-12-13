@@ -103,7 +103,8 @@ jobs:
           if [ -n "${{ matrix.version.pin }}" ]; then
             cargo update -p arrowspace --precise ${{ matrix.version.pin }}
           fi
-          cargo bench --no-run
+          bash scripts/align-smartcore.sh
+          cargo bench --locked --no-run
 
       # Run criterion benches. `--output-format bencher` emits one line per
       # bench in the format benchmark-action/github-action-benchmark expects
@@ -444,16 +445,10 @@ jobs:
           key: bench-twonn-${{ inputs.arrowspace_ref }}-${{ hashFiles('**/Cargo.toml') }}
           restore-keys: bench-twonn-
 
-      # checkout instead of a sibling clone. arrowspace-rs moved to
-      # smartcore 0.7 in #208 and to 0.8 in the v0.31 line: the ref-swap leg
-      # must follow the checkout's version or twonn's DenseMatrix crosses
-      # the crate boundary (E0308). Pin matches arrowspace refs from v0.31
-      # onward; older refs need the sed target adjusted.
       - name: Point arrowspace dep at the checkout
         run: |
           sed -i 's|^arrowspace = ">=0.28"$|arrowspace = { path = "arrowspace-rs" }|' Cargo.toml
-          sed -i 's|^smartcore = "0.6.15"$|smartcore = "0.8"|' Cargo.toml
-          grep -n '^arrowspace\|^smartcore' Cargo.toml
+          bash scripts/align-smartcore.sh
 
       - name: Build twonn bench (no-run)
         run: cargo bench --no-run --bench twonn
